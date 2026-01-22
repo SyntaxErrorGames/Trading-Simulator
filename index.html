@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradeSim">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f172a">
+    
+    <title>TradeSim - Trading Simulation</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    
+    <style>
+        [x-cloak] { display: none !important; }
+        
+        body {
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .tab-bar {
+            box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+        
+        .glass-effect {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:active {
+            transform: scale(0.95);
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-danger:active {
+            transform: scale(0.95);
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        .profile-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 3px solid #10b981;
+        }
+        
+        .modal-backdrop {
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen pb-20" x-data="tradingApp()" x-cloak>
+    
+    <!-- Disclaimer Modal -->
+    <div x-show="showDisclaimer" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop" style="display: none;">
+        <div class="glass-effect rounded-2xl p-6 m-4 max-w-md fade-in">
+            <div class="text-center mb-4">
+                <div class="text-4xl mb-2">⚠️</div>
+                <h2 class="text-2xl font-bold mb-2">Avviso Importante</h2>
+            </div>
+            <div class="text-slate-300 space-y-3 text-sm mb-6">
+                <p><strong>QUESTA È UNA SIMULAZIONE.</strong></p>
+                <p>NON VIENE UTILIZZATO DENARO REALE. I DATI SONO SOLO A SCOPO DIDATTICO.</p>
+                <p>Nessuna delle informazioni fornite costituisce consulenza finanziaria. I prezzi simulati non riflettono i mercati reali.</p>
+                <p>L'applicazione è fornita "così com'è" senza garanzie di alcun tipo.</p>
+            </div>
+            <button @click="acceptDisclaimer()" class="w-full btn-primary text-white font-semibold py-3 rounded-xl">
+                Ho capito, continua
+            </button>
+        </div>
+    </div>
+
+    <!-- Login Screen -->
+    <div x-show="!isAuthenticated && !showDisclaimer" class="fixed inset-0 z-40 bg-slate-900 flex items-center justify-center p-4">
+        <div class="w-full max-w-md fade-in">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold mb-2">📈 TradeSim</h1>
+                <p class="text-slate-400">Impara a fare trading senza rischi</p>
+            </div>
+            
+            <div class="glass-effect rounded-2xl p-6">
+                <div x-show="!showRegister">
+                    <h2 class="text-xl font-semibold mb-4">Accedi</h2>
+                    <input type="email" x-model="loginEmail" placeholder="Email" class="w-full bg-slate-800 rounded-lg px-4 py-3 mb-3 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <input type="password" x-model="loginPassword" placeholder="Password" class="w-full bg-slate-800 rounded-lg px-4 py-3 mb-4 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <button @click="login()" class="w-full btn-primary text-white font-semibold py-3 rounded-xl mb-3">Accedi</button>
+                    <button @click="showRegister = true" class="w-full text-green-400 text-sm">Non hai un account? Registrati</button>
+                </div>
+                
+                <div x-show="showRegister">
+                    <h2 class="text-xl font-semibold mb-4">Registrati</h2>
+                    <input type="text" x-model="registerUsername" placeholder="Nome utente" class="w-full bg-slate-800 rounded-lg px-4 py-3 mb-3 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <input type="email" x-model="registerEmail" placeholder="Email" class="w-full bg-slate-800 rounded-lg px-4 py-3 mb-3 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <input type="password" x-model="registerPassword" placeholder="Password (min 6 caratteri)" class="w-full bg-slate-800 rounded-lg px-4 py-3 mb-4 focus:outline-none focus:ring-2 focus:ring-green-500">
+                    <button @click="register()" class="w-full btn-primary text-white font-semibold py-3 rounded-xl mb-3">Registrati</button>
+                    <button @click="showRegister = false" class="w-full text-green-400 text-sm">Hai già un account? Accedi</button>
+                </div>
+                
+                <p x-show="authError" x-text="authError" class="text-red-400 text-sm mt-3 text-center"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App Container -->
+    <div x-show="isAuthenticated && !showDisclaimer" class="fade-in">
+        
+        <!-- Trading Screen -->
+        <div x-show="currentScreen === 'trading'" class="p-4">
+            <div class="mb-6">
+                <h1 class="text-2xl font-bold mb-1">Dashboard</h1>
+                <p class="text-slate-400 text-sm">Benvenuto, <span x-text="userData.username"></span></p>
+            </div>
+            
+            <!-- Balance Card -->
+            <div class="glass-effect rounded-2xl p-5 mb-4">
+                <p class="text-slate-400 text-sm mb-1">Saldo Virtuale</p>
+                <h2 class="text-3xl font-bold mb-2" x-text="'€' + userData.balance.toFixed(2)"></h2>
+                <div class="flex items-center space-x-2">
+                    <span :class="userData.profit >= 0 ? 'text-green-400' : 'text-red-400'" class="text-lg font-semibold">
+                        <span x-text="userData.profit >= 0 ? '+' : ''"></span><span x-text="userData.profit.toFixed(2)"></span>%
+                    </span>
+                    <span class="text-slate-500 text-sm">dal lancio</span>
+                </div>
+            </div>
+            
+            <!-- Chart -->
+            <div class="glass-effect rounded-2xl p-4 mb-4">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-semibold">EUR/USD</h3>
+                    <span class="text-green-400 text-sm" x-text="currentPrice.toFixed(4)"></span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="priceChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Trading Buttons -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <button @click="trade('buy')" class="btn-primary text-white font-semibold py-4 rounded-xl">
+                    <div class="text-2xl mb-1">📈</div>
+                    <div>Compra</div>
+                </button>
+                <button @click="trade('sell')" class="btn-danger text-white font-semibold py-4 rounded-xl">
+                    <div class="text-2xl mb-1">📉</div>
+                    <div>Vendi</div>
+                </button>
+            </div>
+            
+            <!-- Portfolio -->
+            <div class="glass-effect rounded-2xl p-4">
+                <h3 class="font-semibold mb-3">Portafoglio</h3>
+                <template x-if="userData.portfolio.length === 0">
+                    <p class="text-slate-400 text-sm text-center py-4">Nessuna posizione aperta</p>
+                </template>
+                <template x-for="(position, index) in userData.portfolio" :key="index">
+                    <div class="bg-slate-800 rounded-lg p-3 mb-2 flex justify-between items-center">
+                        <div>
+                            <p class="font-semibold" x-text="position.type === 'buy' ? '📈 Long' : '📉 Short'"></p>
+                            <p class="text-xs text-slate-400" x-text="'@' + position.price.toFixed(4)"></p>
+                        </div>
+                        <div class="text-right">
+                            <p :class="position.profit >= 0 ? 'text-green-400' : 'text-red-400'" class="font-semibold" x-text="(position.profit >= 0 ? '+' : '') + '€' + position.profit.toFixed(2)"></p>
+                            <button @click="closePosition(index)" class="text-xs text-red-400 mt-1">Chiudi</button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Leaderboard Screen -->
+        <div x-show="currentScreen === 'leaderboard'" class="p-4">
+            <h1 class="text-2xl font-bold mb-4">🏆 Classifica</h1>
+            
+            <div class="space-y-3">
+                <template x-for="(user, index) in leaderboard" :key="user.id">
+                    <div @click="viewProfile(user)" class="glass-effect rounded-xl p-4 flex items-center space-x-4 cursor-pointer hover:bg-slate-700 transition">
+                        <div class="text-2xl font-bold w-8" x-text="index + 1"></div>
+                        <template x-if="!user.ghostMode || user.id === currentUser.uid">
+                            <img :src="user.avatar || 'https://ui-avatars.com/api/?name=' + user.username" class="w-12 h-12 rounded-full">
+                        </template>
+                        <template x-if="user.ghostMode && user.id !== currentUser.uid">
+                            <div class="w-12 h-12 rounded-full bg-slate-700 flex items-center justify-center">👻</div>
+                        </template>
+                        <div class="flex-1">
+                            <p class="font-semibold" x-text="user.ghostMode && user.id !== currentUser.uid ? 'Utente Anonimo' : user.username"></p>
+                            <p :class="user.profit >= 0 ? 'text-green-400' : 'text-red-400'" class="text-sm" x-text="(user.profit >= 0 ? '+' : '') + user.profit.toFixed(2) + '%'"></p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-sm text-slate-400">€<span x-text="user.balance.toFixed(0)"></span></p>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Profile Screen -->
+        <div x-show="currentScreen === 'profile'" class="p-4">
+            <h1 class="text-2xl font-bold mb-4">👤 Profilo</h1>
+            
+            <div class="glass-effect rounded-2xl p-6 mb-4 text-center">
+                <img :src="userData.avatar || 'https://ui-avatars.com/api/?name=' + userData.username" class="profile-avatar mx-auto mb-4">
+                <h2 class="text-xl font-bold mb-1" x-text="userData.username"></h2>
+                <p class="text-slate-400 text-sm mb-3" x-text="userData.bio || 'Nessuna bio'"></p>
+                <div x-show="userData.socialLinks" class="flex justify-center space-x-3 mb-4">
+                    <a :href="userData.socialLinks" target="_blank" class="text-green-400 text-sm">🔗 Social</a>
+                </div>
+                <div class="grid grid-cols-2 gap-4 text-center">
+                    <div>
+                        <p class="text-2xl font-bold" x-text="'€' + userData.balance.toFixed(0)"></p>
+                        <p class="text-xs text-slate-400">Saldo</p>
+                    </div>
+                    <div>
+                        <p :class="userData.profit >= 0 ? 'text-green-400' : 'text-red-400'" class="text-2xl font-bold" x-text="userData.profit.toFixed(1) + '%'"></p>
+                        <p class="text-xs text-slate-400">Profitto</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Edit Profile -->
+            <div class="glass-effect rounded-2xl p-4 mb-4">
+                <h3 class="font-semibold mb-3">Modifica Profilo</h3>
+                <input type="text" x-model="editAvatar" placeholder="URL foto profilo" class="w-full bg-slate-800 rounded-lg px-4 py-2 mb-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+                <textarea x-model="editBio" placeholder="Bio" class="w-full bg-slate-800 rounded-lg px-4 py-2 mb-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" rows="2"></textarea>
+                <input type="text" x-model="editSocialLinks" placeholder="Link social" class="w-full bg-slate-800 rounded-lg px-4 py-2 mb-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+                <button @click="updateProfile()" class="w-full btn-primary text-white font-semibold py-2 rounded-lg text-sm">Salva Modifiche</button>
+            </div>
+            
+            <!-- Privacy Settings -->
+            <div class="glass-effect rounded-2xl p-4 mb-4">
+                <h3 class="font-semibold mb-3">⚙️ Impostazioni Privacy</h3>
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <p class="font-medium">Modalità Fantasma</p>
+                        <p class="text-xs text-slate-400">Nascondi profilo dalla classifica</p>
+                    </div>
+                    <button @click="toggleGhostMode()" :class="userData.ghostMode ? 'bg-green-500' : 'bg-slate-700'" class="w-12 h-6 rounded-full relative transition">
+                        <div :class="userData.ghostMode ? 'translate-x-6' : 'translate-x-1'" class="w-4 h-4 bg-white rounded-full absolute top-1 transition-transform"></div>
+                    </button>
+                </div>
+                <p class="text-xs text-slate-400">Quando attiva, il tuo profilo apparirà come "Utente Anonimo" nella classifica pubblica.</p>
+            </div>
+            
+            <!-- Logout -->
+            <button @click="logout()" class="w-full btn-danger text-white font-semibold py-3 rounded-xl">Disconnetti</button>
+        </div>
+
+        <!-- View User Profile Modal -->
+        <div x-show="viewingProfile" @click.self="viewingProfile = null" class="fixed inset-0 z-50 flex items-center justify-center modal-backdrop" style="display: none;">
+            <div class="glass-effect rounded-2xl p-6 m-4 max-w-md w-full fade-in">
+                <template x-if="viewingProfile">
+                    <div>
+                        <div class="text-center mb-4">
+                            <template x-if="!viewingProfile.ghostMode || viewingProfile.id === currentUser.uid">
+                                <img :src="viewingProfile.avatar || 'https://ui-avatars.com/api/?name=' + viewingProfile.username" class="profile-avatar mx-auto mb-3">
+                            </template>
+                            <template x-if="viewingProfile.ghostMode && viewingProfile.id !== currentUser.uid">
+                                <div class="w-20 h-20 rounded-full bg-slate-700 flex items-center justify-center text-4xl mx-auto mb-3">👻</div>
+                            </template>
+                            <h2 class="text-xl font-bold" x-text="viewingProfile.ghostMode && viewingProfile.id !== currentUser.uid ? 'Utente Anonimo' : viewingProfile.username"></h2>
+                            <p class="text-slate-400 text-sm mt-2" x-text="viewingProfile.ghostMode && viewingProfile.id !== currentUser.uid ? 'Profilo nascosto' : (viewingProfile.bio || 'Nessuna bio')"></p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 text-center mb-4">
+                            <div class="bg-slate-800 rounded-lg p-3">
+                                <p class="text-xl font-bold" x-text="'€' + viewingProfile.balance.toFixed(0)"></p>
+                                <p class="text-xs text-slate-400">Saldo</p>
+                            </div>
+                            <div class="bg-slate-800 rounded-lg p-3">
+                                <p :class="viewingProfile.profit >= 0 ? 'text-green-400' : 'text-red-400'" class="text-xl font-bold" x-text="viewingProfile.profit.toFixed(1) + '%'"></p>
+                                <p class="text-xs text-slate-400">Profitto</p>
+                            </div>
+                        </div>
+                        <template x-if="viewingProfile.socialLinks && (!viewingProfile.ghostMode || viewingProfile.id === currentUser.uid)">
+                            <a :href="viewingProfile.socialLinks" target="_blank" class="block text-center text-green-400 mb-4">🔗 Visita Social</a>
+                        </template>
+                        <button @click="viewingProfile = null" class="w-full bg-slate-700 text-white font-semibold py-3 rounded-xl">Chiudi</button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Bottom Tab Bar -->
+        <div class="fixed bottom-0 left-0 right-0 tab-bar bg-slate-800 flex justify-around py-3 px-4 z-30">
+            <button @click="currentScreen = 'trading'" :class="currentScreen === 'trading' ? 'text-green-400' : 'text-slate-400'" class="flex flex-col items-center transition">
+                <span class="text-2xl mb-1">📊</span>
+                <span class="text-xs">Trading</span>
+            </button>
+            <button @click="currentScreen = 'leaderboard'" :class="currentScreen === 'leaderboard' ? 'text-green-400' : 'text-slate-400'" class="flex flex-col items-center transition">
+                <span class="text-2xl mb-1">🏆</span>
+                <span class="text-xs">Classifica</span>
+            </button>
+            <button @click="currentScreen = 'profile'" :class="currentScreen === 'profile' ? 'text-green-400' : 'text-slate-400'" class="flex flex-col items-center transition">
+                <span class="text-2xl mb-1">👤</span>
+                <span class="text-xs">Profilo</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Footer Disclaimer -->
+    <div x-show="isAuthenticated && !showDisclaimer" class="fixed bottom-16 left-0 right-0 bg-slate-800 bg-opacity-90 p-2 text-center text-xs text-slate-400 z-20">
+        ⚠️ Simulazione - Nessun denaro reale viene utilizzato
+    </div>
+
+    <script>
+        // Firebase Configuration (REPLACE WITH YOUR CONFIG)
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_AUTH_DOMAIN",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_STORAGE_BUCKET",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        
+        // Initialize Firebase (comment out if not configured)
+        // firebase.initializeApp(firebaseConfig);
+        // const auth = firebase.auth();
+        // const db = firebase.firestore();
+
+        function tradingApp() {
+            return {
+                // Authentication State
+                isAuthenticated: false,
+                currentUser: null,
+                showDisclaimer: true,
+                showRegister: false,
+                loginEmail: '',
+                loginPassword: '',
+                registerEmail: '',
+                registerPassword: '',
+                registerUsername: '',
+                authError: '',
+                
+                // App State
+                currentScreen: 'trading',
+                currentPrice: 1.0850,
+                priceHistory: [],
+                chart: null,
+                
+                // User Data
+                userData: {
+                    username: 'Demo User',
+                    balance: 10000,
+                    profit: 0,
+                    portfolio: [],
+                    avatar: '',
+                    bio: '',
+                    socialLinks: '',
+                    ghostMode: false
+                },
+                
+                // Edit Profile
+                editAvatar: '',
+                editBio: '',
+                editSocialLinks: '',
+                
+                // Leaderboard
+                leaderboard: [],
+                viewingProfile: null,
+                
+                init() {
+                    // Initialize price history
+                    this.initPriceHistory();
+                    this.startPriceSimulation();
+                    
+                    // Check for saved session (fallback to localStorage if Firebase not configured)
+                    const savedSession = localStorage.getItem('tradeSim_session');
+                    if (savedSession) {
+                        const session = JSON.parse(savedSession);
+                        this.isAuthenticated = true;
+                        this.userData = session.userData;
+                        this.currentUser = { uid: session.userId };
+                        this.showDisclaimer = false;
+                        this.loadLeaderboard();
+                    }
+                    
+                    // Initialize chart when authenticated
+                    this.$watch('isAuthenticated', (value) => {
+                        if (value) {
+                            setTimeout(() => this.initChart(), 100);
+                        }
+                    });
+                    
+                    // Update portfolio profits
+                    setInterval(() => this.updatePortfolioProfits(), 1000);
+                },
+                
+                acceptDisclaimer() {
+                    this.showDisclaimer = false;
+                },
+                
+                // Authentication Methods
+                async register() {
+                    this.authError = '';
+                    
+                    if (!this.registerUsername || !this.registerEmail || !this.registerPassword) {
+                        this.authError = 'Compila tutti i campi';
+                        return;
+                    }
+                    
+                    if (this.registerPassword.length < 6) {
+                        this.authError = 'Password troppo corta (min 6 caratteri)';
+                        return;
+                    }
+                    
+                    // Fallback to localStorage (replace with Firebase in production)
+                    const userId = 'user_' + Date.now();
+                    this.userData.username = this.registerUsername;
+                    this.currentUser = { uid: userId };
+                    this.isAuthenticated = true;
+                    
+                    this.saveSession();
+                    this.saveUserData();
+                    this.loadLeaderboard();
+                    
+                    /* Firebase Implementation:
+                    try {
+                        const result = await auth.createUserWithEmailAndPassword(this.registerEmail, this.registerPassword);
+                        await db.collection('users').doc(result.user.uid).set({
+                            username: this.registerUsername,
+                            balance: 10000,
+                            profit: 0,
+                            portfolio: [],
+                            avatar: '',
+                            bio: '',
+                            socialLinks: '',
+                            ghostMode: false,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        this.currentUser = result.user;
+                        this.isAuthenticated = true;
+                        await this.loadUserData();
+                    } catch (error) {
+                        this.authError = error.message;
+                    }
+                    */
+                },
+                
+                async login() {
+                    this.authError = '';
+                    
+                    if (!this.loginEmail || !this.loginPassword) {
+                        this.authError = 'Compila tutti i campi';
+                        return;
+                    }
+                    
+                    // Fallback to localStorage
+                    const savedUser = localStorage.getItem('tradeSim_user_' + this.loginEmail);
+                    if (savedUser) {
+                        const user = JSON.parse(savedUser);
+                        this.userData = user;
+                        this.currentUser = { uid: 'user_' + this.loginEmail };
+                        this.isAuthenticated = true;
+                        this.saveSession();
+                        this.loadLeaderboard();
+                    } else {
+                        this.authError = 'Utente non trovato';
+                    }
+                    
+                    /* Firebase Implementation:
+                    try {
+                        const result = await auth.signInWithEmailAndPassword(this.loginEmail, this.loginPassword);
+                        this.currentUser = result.user;
+                        this.isAuthenticated = true;
+                        await this.loadUserData();
+                    } catch (error) {
+                        this.authError = error.message;
+                    }
+                    */
+                },
+                
+                logout() {
+                    localStorage.removeItem('tradeSim_session');
+                    this.isAuthenticated = false;
+                    this.currentUser = null;
+                    this.userData = {
+                        username: 'Demo User',
+                        balance: 10000,
+                        profit: 0,
+                        portfolio: [],
+                        avatar: '',
+                        bio: '',
+                        socialLinks: '',
+                        ghostMode: false
+                    };
+                    
+                    /* Firebase Implementation:
+                    auth.signOut();
+                    */
+                },
+                
+                saveSession() {
+                    localStorage.setItem('tradeSim_session', JSON.stringify({
+                        userId: this.currentUser.uid,
+                        userData: this.userData
+                    }));
+                },
+                
+                saveUserData() {
+                    // Save to localStorage as fallback
+                    localStorage.setItem('tradeSim_user_' + this.userData.username, JSON.stringify(this.userData));
+                    
+                    // Also save to global leaderboard
+                    let leaderboardData = JSON.parse(localStorage.getItem('tradeSim_leaderboard') || '[]');
+                    const existingIndex = leaderboardData.findIndex(u => u.id === this.currentUser.uid);
+                    
+                    const userEntry = {
+                        id: this.currentUser.uid,
+                        username: this.userData.username,
+                        balance: this.userData.balance,
+                        profit: this.userData.profit,
+                        avatar: this.userData.avatar,
+                        bio: this.userData.bio,
+                        socialLinks: this.userData.socialLinks,
+                        ghostMode: this.userData.ghostMode
+                    };
+                    
+                    if (existingIndex >= 0) {
+                        leaderboardData[existingIndex] = userEntry;
+                    } else {
+                        leaderboardData.push(userEntry);
+                    }
+                    
+                    localStorage.setItem('tradeSim_leaderboard', JSON.stringify(leaderboardData));
+                    this.saveSession();
+                    
+                    /* Firebase Implementation:
+                    await db.collection('users').doc(this.currentUser.uid).update(this.userData);
+                    */
+                },
+                
+                loadLeaderboard() {
+                    // Load from localStorage
+                    const leaderboardData = JSON.parse(localStorage.getItem('tradeSim_leaderboard') || '[]');
+                    this.leaderboard = leaderboardData.sort((a, b) => b.profit - a.profit);
+                    
+                    /* Firebase Implementation:
+                    const snapshot = await db.collection('users').orderBy('profit', 'desc').limit(50).get();
+                    this.leaderboard = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    */
+                },
+                
+                // Trading Methods
+                initPriceHistory() {
+                    for (let i = 0; i < 50; i++) {
+                        this.priceHistory.push({
+                            time: new Date(Date.now() - (49 - i) * 1000),
+                            price: 1.0850 + (Math.random() - 0.5) * 0.01
+                        });
+                    }
+                },
+                
+                startPriceSimulation() {
+                    setInterval(() => {
+                        const change = (Math.random() - 0.5) * 0.0005;
+                        this.currentPrice += change;
+                        this.priceHistory.push({
+                            time: new Date(),
+                            price: this.currentPrice
+                        });
+                        
+                        if (this.priceHistory.length > 50) {
+                            this.priceHistory.shift();
+                        }
+                        
+                        if (this.chart) {
+                            this.updateChart();
+                        }
+                    }, 1000);
+                },
+                
+                initChart() {
+                    const ctx = document.getElementById('priceChart');
+                    if (!ctx) return;
+                    
+                    this.chart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: this.priceHistory.map(p => p.time.toLocaleTimeString()),
+                            datasets: [{
+                                label: 'EUR/USD',
+                                data: this.priceHistory.map(p => p.price),
+                                borderColor: '#10b981',
+                                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                                tension: 0.4,
+                                fill: true,
+                                pointRadius: 0
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                x: { display: false },
+                                y: {
+                                    ticks: { color: '#94a3b8' },
+                                    grid: { color: 'rgba(148, 163, 184, 0.1)' }
+                                }
+                            }
+                        }
+                    });
+                },
+                
+                updateChart() {
+                    if (!this.chart) return;
+                    
+                    this.chart.data.labels = this.priceHistory.map(p => p.time.toLocaleTimeString());
+                    this.chart.data.datasets[0].data = this.priceHistory.map(p => p.price);
+                    this.chart.update('none');
+                },
+                
+                trade(type) {
+                    const amount = 100;
+                    
+                    if (this.userData.balance < amount) {
+                        alert('Saldo insufficiente');
+                        return;
+                    }
+                    
+                    this.userData.portfolio.push({
+                        type: type,
+                        price: this.currentPrice,
+                        amount: amount,
+                        profit: 0,
+                        openTime: new Date()
+                    });
+                    
+                    this.userData.balance -= amount;
+                    this.saveUserData();
+                    
+                    // Visual feedback
+                    const btn = event.target.closest('button');
+                    btn.classList.add('scale-95');
+                    setTimeout(() => btn.classList.remove('scale-95'), 200);
+                },
+                
+                closePosition(index) {
+                    const position = this.userData.portfolio[index];
+                    this.userData.balance += position.amount + position.profit;
+                    this.userData.portfolio.splice(index, 1);
+                    this.updateProfit();
+                    this.saveUserData();
+                },
+                
+                updatePortfolioProfits() {
+                    this.userData.portfolio.forEach(position => {
+                        const priceDiff = this.currentPrice - position.price;
+                        position.profit = position.type === 'buy' 
+                            ? priceDiff * (position.amount / position.price) 
+                            : -priceDiff * (position.amount / position.price);
+                    });
+                },
+                
+                updateProfit() {
+                    const totalValue = this.userData.balance + this.userData.portfolio.reduce((sum, p) => sum + p.amount + p.profit, 0);
+                    this.userData.profit = ((totalValue - 10000) / 10000) * 100;
+                },
+                
+                // Profile Methods
+                updateProfile() {
+                    this.userData.avatar = this.editAvatar;
+                    this.userData.bio = this.editBio;
+                    this.userData.socialLinks = this.editSocialLinks;
+                    this.saveUserData();
+                    this.loadLeaderboard();
+                    alert('Profilo aggiornato!');
+                },
+                
+                toggleGhostMode() {
+                    this.userData.ghostMode = !this.userData.ghostMode;
+                    this.saveUserData();
+                    this.loadLeaderboard();
+                },
+                
+                viewProfile(user) {
+                    if (user.ghostMode && user.id !== this.currentUser.uid) {
+                        this.viewingProfile = {
+                            ...user,
+                            bio: null,
+                            socialLinks: null
+                        };
+                    } else {
+                        this.viewingProfile = user;
+                    }
+                }
+            }
+        }
+        
+        // Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('data:text/javascript;base64,' + btoa(`
+                self.addEventListener('install', (e) => {
+                    e.waitUntil(
+                        caches.open('tradesim-v1').then((cache) => cache.addAll(['/']))
+                    );
+                });
+                
+                self.addEventListener('fetch', (e) => {
+                    e.respondWith(
+                        caches.match(e.request).then((response) => response || fetch(e.request))
+                    );
+                });
+            `));
+        }
+    </script>
+</body>
+</html>
